@@ -1,0 +1,12 @@
+[package]
+name = "xtreme-gym-tracker"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+maud = "0.26"
+serde = { version = "1", features = ["derive"] }
