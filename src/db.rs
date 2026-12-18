@@ -12,10 +12,94 @@ pub const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS members (
     expiry_date TEXT NOT NULL
 );";
 
+pub const AUTH_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    username TEXT NOT NULL
+);";
+
+use sha2::{Digest, Sha256};
+
+fn hash(salt: &str, password: &str) -> String {
+    Sha256::digest(format!("{salt}{password}"))
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub fn random_token() -> String {
+    random_hex(16)
+}
+
+fn random_hex(n: usize) -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let mut x = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    (0..n)
+        .map(|_| {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            format!("{:x}", x as u8)
+        })
+        .collect()
+}
+
 pub fn open(path: &str) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(SCHEMA)?;
+    conn.execute_batch(AUTH_SCHEMA)?;
     Ok(conn)
+}
+
+/// Seed the default admin account if no users exist.
+pub fn seed_admin(conn: &Connection) -> rusqlite::Result<()> {
+    let count: i64 =
+        conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+    if count > 0 {
+        return Ok(());
+    }
+    let salt = random_hex(8);
+    let hashed = hash(&salt, "admin123");
+    conn.execute(
+        "INSERT INTO users (username, salt, password_hash) VALUES ('admin', ?1, ?2)",
+        params![salt, hashed],
+    )?;
+    Ok(())
+}
+
+pub fn verify_login(conn: &Connection, username: &str, password: &str) -> bool {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT salt, password_hash FROM users WHERE username = ?1",
+            params![username],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok();
+    matches!(row, Some((salt, h)) if hash(&salt, password) == h)
+}
+
+pub fn create_session(conn: &Connection, token: &str, username: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO sessions (token, username) VALUES (?1, ?2)",
+        params![token, username],
+    )?;
+    Ok(())
+}
+
+pub fn session_user(conn: &Connection, token: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT username FROM sessions WHERE token = ?1",
+        params![token],
+        |r| r.get(0),
+    )
+    .ok()
 }
 
 pub fn add(
@@ -138,5 +222,17 @@ mod tests {
         renew(&conn, id).unwrap();
         let m = list(&conn).unwrap().remove(0);
         assert_eq!(m.expiry_date, NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+    }
+
+    #[test]
+    fn admin_login() {
+        let conn = open(":memory:").unwrap();
+        seed_admin(&conn).unwrap();
+        assert!(verify_login(&conn, "admin", "admin123"));
+        assert!(!verify_login(&conn, "admin", "wrong"));
+        assert!(!verify_login(&conn, "nobody", "admin123"));
+        create_session(&conn, "tok123", "admin").unwrap();
+        assert_eq!(session_user(&conn, "tok123").as_deref(), Some("admin"));
+        assert_eq!(session_user(&conn, "bad"), None);
     }
 }

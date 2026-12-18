@@ -49,6 +49,9 @@ pub fn page(title: &str, body: Markup) -> Markup {
                     a href="/" { "Members" }
                     a href="/expiring" { "Expiring Soon" }
                     a href="/new" { "Add Member" }
+                    form.inline method="post" action="/logout" style="margin-left:auto" {
+                        button.ghost { "Logout" }
+                    }
                 }
                 main { (body) }
             }
@@ -154,6 +157,21 @@ pub fn search_bar(term: &str) -> Markup {
             input name="q" value=(term) placeholder="Search by name or contact...";
             " "
             button { "Search" }
+        }
+    }
+}
+
+pub fn login_page(error: bool) -> Markup {
+    html! {
+        div.card {
+            @if error {
+                p style="color:#fca5a5" { "Invalid username or password." }
+            }
+            form method="post" action="/login" {
+                label { "Username" } input name="username" required;
+                label { "Password" } input name="password" type="password" required;
+                p { button { "Sign in" } }
+            }
         }
     }
 }
