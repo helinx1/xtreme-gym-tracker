@@ -229,7 +229,14 @@ pub fn router(db: Db) -> Router {
 
 #[tokio::main]
 async fn main() {
-    let path = std::env::var("MEMBERS_DB").unwrap_or_else(|_| "members.db".to_string());
+    let path = std::env::var("MEMBERS_DB").unwrap_or_else(|_| {
+        // Linux containers (Vercel) have a read-only workdir; /tmp is writable there.
+        if cfg!(windows) {
+            "members.db".to_string()
+        } else {
+            "/tmp/members.db".to_string()
+        }
+    });
     let conn = db::open(&path).expect("open db");
     db::seed_admin(&conn).expect("seed admin");
     let app = router(Arc::new(Mutex::new(conn)));

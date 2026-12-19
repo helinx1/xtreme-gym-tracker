@@ -2,3 +2,5 @@
 .vercel
 members.db
 *.log
+
+.vercel
