@@ -4,3 +4,6 @@ members.db
 *.log
 
 .vercel
+shots/
+.taste-skill/
+

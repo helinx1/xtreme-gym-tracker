@@ -2,7 +2,7 @@ use crate::models::{Member, Status};
 use maud::{html, Markup, PreEscaped, DOCTYPE};
 
 pub const CSS: &str = r#"
-:root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#ff5a1f; }
+:root { --bg:#131318; --card:#1c1c24; --text:#f4f4f5; --muted:#a0a4ae; --accent:#9b2233; }
 * { box-sizing:border-box; }
 body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
 header { background:var(--card); padding:16px 24px; border-bottom:3px solid var(--accent); display:flex; align-items:center; gap:16px; }
@@ -17,7 +17,7 @@ table { width:100%; border-collapse:collapse; background:var(--card); border-rad
 th,td { padding:10px 12px; text-align:left; font-size:14px; }
 th { background:#0b1220; color:var(--muted); font-weight:600; }
 tr + tr td { border-top:1px solid #334155; }
-.chip { padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+.chip { padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
 .chip.valid { background:#14532d; color:#86efac; }
 .chip.soon { background:#78350f; color:#fcd34d; }
 .chip.expired { background:#7f1d1d; color:#fca5a5; }
@@ -29,9 +29,30 @@ input,select { width:100%; padding:8px; border-radius:8px; border:1px solid #334
 .card { background:var(--card); border-radius:12px; padding:20px; max-width:480px; }
 a.fb { color:#60a5fa; text-decoration:none; }
 .empty { color:var(--muted); padding:20px; text-align:center; }
+nav a.active { background:var(--accent); }
+nav .badge { background:var(--accent); color:#fff; border-radius:999px; padding:1px 7px; font-size:11px; margin-left:6px; }
+button:hover { transform:translateY(-1px); }
+button:active { transform:translateY(0); }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+tbody tr:hover td { background:#232330; }
+.stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+.stat { background:var(--card); border-radius:12px; padding:14px 16px; }
+.stat b { font-size:22px; display:block; }
+.stat span { color:var(--muted); font-size:12px; }
+.center { margin:48px auto; }
+@media (max-width:700px) {
+  .stats { grid-template-columns:repeat(2,1fr); }
+  table, tbody, tr, td { display:block; }
+  thead { display:none; }
+  table { background:transparent; }
+  tr { background:var(--card); border-radius:12px; margin-bottom:12px; }
+  tr + tr td { border-top:none; }
+  td { border:none; padding:6px 12px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  td::before { content:attr(data-label); color:var(--muted); font-weight:600; font-size:12px; }
+}
 "#;
 
-pub fn page(title: &str, body: Markup) -> Markup {
+pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str) -> Markup {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -44,12 +65,12 @@ pub fn page(title: &str, body: Markup) -> Markup {
             body {
                 header {
                     svg.logo viewBox="0 0 120 120" role="img" aria-label="Xtreme Gym Marikina Heights logo" {
-                        circle cx="60" cy="60" r="59" fill="#111827";
-                        circle cx="60" cy="60" r="56" fill="none" stroke="#fff" stroke-width="1.5";
-                        circle cx="60" cy="60" r="43" fill="none" stroke="#fff" stroke-width="1.5";
+                        circle cx="60" cy="60" r="59" fill="#111827" { }
+                        circle cx="60" cy="60" r="56" fill="none" stroke="#9b2233" stroke-width="1.5" { }
+                        circle cx="60" cy="60" r="43" fill="none" stroke="#9b2233" stroke-width="1.5" { }
                         defs {
-                            path id="xtreme-top" d="M 14,60 A 46,46 0 0 1 106,60";
-                            path id="xtreme-bottom" d="M 14,60 A 46,46 0 0 0 106,60";
+                            path id="xtreme-top" d="M 14,60 A 46,46 0 0 1 106,60" { }
+                            path id="xtreme-bottom" d="M 14,60 A 46,46 0 0 0 106,60" { }
                         }
                         text fill="#fff" font-size="10.5" font-weight="700" letter-spacing="1.5" font-family="system-ui, sans-serif" {
                             textPath href="#xtreme-top" startOffset="50%" text-anchor="middle" { "XTREME GYM MARIKINA" }
@@ -63,15 +84,31 @@ pub fn page(title: &str, body: Markup) -> Markup {
                     }
                 }
                 nav {
-                    a href="/" { "Members" }
-                    a href="/expiring" { "Expiring Soon" }
-                    a href="/new" { "Add Member" }
+                    a href="/" class=(if active == "members" { "active" } else { "" }) { "Members" }
+                    a href="/expiring" class=(if active == "expiring" { "active" } else { "" }) {
+                        "Expiring Soon"
+                        @if expiring_count > 0 {
+                            span.badge { (expiring_count) }
+                        }
+                    }
+                    a href="/new" class=(if active == "new" { "active" } else { "" }) { "Add Member" }
                     form.inline method="post" action="/logout" style="margin-left:auto" {
                         button.ghost { "Logout" }
                     }
                 }
                 main { (body) }
             }
+        }
+    }
+}
+
+pub fn stat_cards(total: usize, valid: usize, soon: usize, expired: usize) -> Markup {
+    html! {
+        div.stats {
+            div.stat { b { (total) } span { "Total members" } }
+            div.stat { b { (valid) } span { "Valid" } }
+            div.stat { b { (soon) } span { "Expiring soon" } }
+            div.stat { b { (expired) } span { "Expired" } }
         }
     }
 }
@@ -86,7 +123,12 @@ fn chip(status: &Status) -> Markup {
 
 pub fn member_table(list: &[Member]) -> Markup {
     if list.is_empty() {
-        return html! { p.empty { "No members yet. Add one!" } };
+        return html! {
+            div {
+                p.empty { "No members yet." }
+                p { a href="/new" { button { "Add Member" } } }
+            }
+        };
     }
     html! {
         table {
@@ -100,19 +142,19 @@ pub fn member_table(list: &[Member]) -> Markup {
             tbody {
                 @for m in list {
                     tr {
-                        td { strong { (m.name) } }
-                        td { (m.phone) }
-                        td {
+                        td data-label="Name" { strong { (m.name) } }
+                        td data-label="Contact" { (m.phone) }
+                        td data-label="Facebook" {
                             @if !m.facebook.is_empty() {
                                 a.fb href=(m.facebook.clone()) target="_blank" { "Link" }
                             } @else { "-" }
                         }
-                        td { (m.start_date.format("%b %d, %Y")) }
-                        td { (m.plan_months) " mo" }
-                        td { (m.expiry_date.format("%b %d, %Y")) }
-                        td { (m.days_remaining()) }
-                        td { (chip(&m.status())) }
-                        td {
+                        td data-label="Start" { (m.start_date.format("%b %d, %Y")) }
+                        td data-label="Plan" { (m.plan_months) " mo" }
+                        td data-label="Expires" { (m.expiry_date.format("%b %d, %Y")) }
+                        td data-label="Days Left" { (m.days_remaining()) }
+                        td data-label="Status" { (chip(&m.status())) }
+                        td data-label="Actions" {
                             a href=(format!("/members/{}/edit", m.id)) { button.ghost { "Edit" } }
                             " "
                             form.inline method="post" action=(format!("/members/{}/renew", m.id)) {
@@ -180,7 +222,7 @@ pub fn search_bar(term: &str) -> Markup {
 
 pub fn login_page(error: bool) -> Markup {
     html! {
-        div.card {
+        div.card.center {
             @if error {
                 p style="color:#fca5a5" { "Invalid username or password." }
             }

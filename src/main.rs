@@ -59,20 +59,42 @@ fn redirect_login() -> Response {
     Redirect::to("/login").into_response()
 }
 
-async fn login_form() -> Html<String> {
-    Html(views::page("Sign in", views::login_page(false)).into_string())
+fn expiring_soon(db: &Db) -> usize {
+    let conn = db.lock().unwrap();
+    db::list(&conn)
+        .unwrap_or_default()
+        .iter()
+        .filter(|m| m.status() == models::Status::ExpiringSoon)
+        .count()
+}
+
+async fn login_form(State(db): State<Db>) -> Response {
+    Html(
+        views::page(
+            "Sign in",
+            views::login_page(false),
+            expiring_soon(&db),
+            "login",
+        )
+        .into_string(),
+    )
+    .into_response()
 }
 
 async fn login_post(
     State(db): State<Db>,
     Form(form): Form<LoginRequest>,
 ) -> Response {
+    let soon = expiring_soon(&db);
     let token;
     {
         let conn = db.lock().unwrap();
         if !db::verify_login(&conn, &form.username, &form.password) {
-            return Html(views::page("Sign in", views::login_page(true)).into_string())
-                .into_response();
+            return Html(
+                views::page("Sign in", views::login_page(true), soon, "login")
+                    .into_string(),
+            )
+            .into_response();
         }
         token = format!(
             "t{}{}",
@@ -100,7 +122,21 @@ async fn index(
     }
     let term = q.get("q").cloned().unwrap_or_default().to_lowercase();
     let list = db.lock().unwrap();
-    let mut members = db::list(&list).unwrap_or_default();
+    let all = db::list(&list).unwrap_or_default();
+    let soon = all
+        .iter()
+        .filter(|m| m.status() == models::Status::ExpiringSoon)
+        .count();
+    let valid = all
+        .iter()
+        .filter(|m| m.status() == models::Status::Valid)
+        .count();
+    let expired = all
+        .iter()
+        .filter(|m| m.status() == models::Status::Expired)
+        .count();
+    let total = all.len();
+    let mut members = all;
     if !term.is_empty() {
         members.retain(|m| {
             m.name.to_lowercase().contains(&term) || m.phone.to_lowercase().contains(&term)
@@ -108,11 +144,12 @@ async fn index(
     }
     let body = maud::html! {
         div {
+            (views::stat_cards(total, valid, soon, expired))
             (views::search_bar(&term))
             (views::member_table(&members))
         }
     };
-    Html(views::page("Members", body).into_string()).into_response()
+    Html(views::page("Members", body, soon, "members").into_string()).into_response()
 }
 
 async fn expiring(State(db): State<Db>, headers: HeaderMap) -> Response {
@@ -123,15 +160,22 @@ async fn expiring(State(db): State<Db>, headers: HeaderMap) -> Response {
     let mut members = db::list(&list).unwrap_or_default();
     members.retain(|m| m.status() == models::Status::ExpiringSoon);
     members.sort_by_key(|m| m.days_remaining());
-    Html(views::page("Expiring Soon", views::member_table(&members)).into_string())
-        .into_response()
+    Html(
+        views::page("Expiring Soon", views::member_table(&members), members.len(), "expiring")
+            .into_string(),
+    )
+    .into_response()
 }
 
 async fn new_form(State(db): State<Db>, headers: HeaderMap) -> Response {
     if current_user(&db, &headers).is_none() {
         return redirect_login();
     }
-    Html(views::page("Add Member", views::add_form()).into_string()).into_response()
+    Html(
+        views::page("Add Member", views::add_form(), expiring_soon(&db), "new")
+            .into_string(),
+    )
+    .into_response()
 }
 
 async fn logout(State(db): State<Db>, headers: HeaderMap) -> Response {
@@ -175,10 +219,24 @@ async fn edit_form(State(db): State<Db>, headers: HeaderMap, Path(id): Path<i64>
     if current_user(&db, &headers).is_none() {
         return redirect_login();
     }
+    let soon = expiring_soon(&db);
     let conn = db.lock().unwrap();
     match db::get(&conn, id).unwrap_or(None) {
-        Some(m) => Html(views::page("Edit Member", views::edit_form(&m)).into_string()).into_response(),
-        None => Html(views::page("Edit Member", maud::html! { p.empty { "Member not found" } }).into_string()).into_response(),
+        Some(m) => Html(
+            views::page("Edit Member", views::edit_form(&m), soon, "members")
+                .into_string(),
+        )
+        .into_response(),
+        None => Html(
+            views::page(
+                "Edit Member",
+                maud::html! { p.empty { "Member not found" } },
+                soon,
+                "members",
+            )
+            .into_string(),
+        )
+        .into_response(),
     }
 }
 
