@@ -5,7 +5,8 @@ pub const CSS: &str = r#"
 :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#ff5a1f; }
 * { box-sizing:border-box; }
 body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
-header { background:var(--card); padding:16px 24px; border-bottom:3px solid var(--accent); }
+header { background:var(--card); padding:16px 24px; border-bottom:3px solid var(--accent); display:flex; align-items:center; gap:16px; }
+header .logo { width:64px; height:64px; flex-shrink:0; }
 header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
 header .tag { margin:4px 0 0; color:var(--muted); font-size:13px; }
 nav { padding:12px 24px; display:flex; gap:12px; }
@@ -42,8 +43,24 @@ pub fn page(title: &str, body: Markup) -> Markup {
             }
             body {
                 header {
-                    h1 { "Xtreme Gym Marikina Heights" }
-                    p.tag { "Membership Tracker" }
+                    svg.logo viewBox="0 0 120 120" role="img" aria-label="Xtreme Gym Marikina Heights logo" {
+                        circle cx="60" cy="60" r="59" fill="#111827";
+                        circle cx="60" cy="60" r="56" fill="none" stroke="#fff" stroke-width="1.5";
+                        circle cx="60" cy="60" r="43" fill="none" stroke="#fff" stroke-width="1.5";
+                        defs {
+                            path id="xtreme-top" d="M 14,60 A 46,46 0 0 1 106,60";
+                            path id="xtreme-bottom" d="M 14,60 A 46,46 0 0 0 106,60";
+                        }
+                        text fill="#fff" font-size="10.5" font-weight="700" letter-spacing="1.5" font-family="system-ui, sans-serif" {
+                            textPath href="#xtreme-top" startOffset="50%" text-anchor="middle" { "XTREME GYM MARIKINA" }
+                            textPath href="#xtreme-bottom" startOffset="50%" text-anchor="middle" { "- EST. 2024 -" }
+                        }
+                        text x="60" y="62" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="27" font-weight="900" letter-spacing="1" font-family="'Arial Black', system-ui, sans-serif" { "XGM" }
+                    }
+                    div {
+                        h1 { "Xtreme Gym Marikina Heights" }
+                        p.tag { "Membership Tracker" }
+                    }
                 }
                 nav {
                     a href="/" { "Members" }
