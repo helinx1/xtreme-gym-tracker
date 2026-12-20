@@ -2,57 +2,90 @@ use crate::models::{Member, Status};
 use maud::{html, Markup, PreEscaped, DOCTYPE};
 
 pub const CSS: &str = r#"
-:root { --bg:#131318; --card:#1c1c24; --text:#f4f4f5; --muted:#a0a4ae; --accent:#9b2233; }
+:root { --bg:#131318; --card:#1c1c24; --text:#f4f4f5; --muted:#a0a4ae; --accent:#9b2233; --line:#2a2a34; }
 * { box-sizing:border-box; }
-body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); font-size:16px; line-height:1.45; }
 header { background:var(--card); padding:16px 24px; border-bottom:3px solid var(--accent); display:flex; align-items:center; gap:16px; }
 header .logo { width:64px; height:64px; flex-shrink:0; }
 header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
 header .tag { margin:4px 0 0; color:var(--muted); font-size:13px; }
-nav { padding:12px 24px; display:flex; gap:12px; }
-nav a { color:var(--text); text-decoration:none; padding:6px 14px; border-radius:8px; background:var(--card); font-size:14px; }
+nav { padding:12px 24px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+nav a { color:var(--text); text-decoration:none; padding:10px 14px; border-radius:8px; background:var(--card); font-size:14px; min-height:44px; display:inline-flex; align-items:center; }
 nav a:hover { background:var(--accent); }
-main { padding:24px; max-width:960px; margin:0 auto; }
-table { width:100%; border-collapse:collapse; background:var(--card); border-radius:12px; overflow:hidden; }
-th,td { padding:10px 12px; text-align:left; font-size:14px; }
-th { background:#0b1220; color:var(--muted); font-weight:600; }
-tr + tr td { border-top:1px solid #334155; }
-.chip { padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
-.chip.valid { background:#14532d; color:#86efac; }
-.chip.soon { background:#78350f; color:#fcd34d; }
-.chip.expired { background:#7f1d1d; color:#fca5a5; }
-form.inline { display:inline; }
-button { background:var(--accent); color:#fff; border:0; padding:6px 14px; border-radius:8px; cursor:pointer; font-size:13px; }
-button.ghost { background:transparent; border:1px solid var(--muted); color:var(--text); }
-label { display:block; margin:10px 0 4px; color:var(--muted); font-size:13px; }
-input,select { width:100%; padding:8px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:var(--text); }
-.card { background:var(--card); border-radius:12px; padding:20px; max-width:480px; }
-a.fb { color:#60a5fa; text-decoration:none; }
-.empty { color:var(--muted); padding:20px; text-align:center; }
 nav a.active { background:var(--accent); }
-nav .badge { background:var(--accent); color:#fff; border-radius:999px; padding:1px 7px; font-size:11px; margin-left:6px; }
-button:hover { transform:translateY(-1px); }
-button:active { transform:translateY(0); }
-button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-tbody tr:hover td { background:#232330; }
-.stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
-.stat { background:var(--card); border-radius:12px; padding:14px 16px; }
-.stat b { font-size:22px; display:block; }
+nav .badge { background:#fff; color:var(--accent); border-radius:999px; padding:1px 7px; font-size:11px; margin-left:6px; font-weight:700; }
+nav .who { margin-left:auto; color:var(--muted); font-size:13px; display:flex; gap:10px; align-items:center; }
+main { padding:24px; max-width:1100px; margin:0 auto; }
+h2 { margin:0 0 16px; font-size:28px; }
+h3 { margin:0 0 12px; font-size:18px; }
+table { width:100%; border-collapse:collapse; background:var(--card); border-radius:12px; overflow:hidden; }
+th,td { padding:12px; text-align:left; font-size:14px; vertical-align:middle; }
+th { background:#0f1218; color:var(--muted); font-weight:600; }
+tr + tr td { border-top:1px solid #30303a; }
+.chip { padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; display:inline-block; }
+.chip.valid { background:#14532d; color:#bbf7d0; }
+.chip.soon { background:#78350f; color:#fde68a; }
+.chip.expired { background:#7f1d1d; color:#fecaca; }
+form.inline { display:inline; }
+button, .btn { background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:14px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+button.ghost, .btn.ghost { background:transparent; border:1px solid #555b66; color:var(--text); }
+button:hover, .btn:hover { transform:translateY(-1px); filter:brightness(1.05); }
+button:active, .btn:active { transform:translateY(0); }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid #f4b4bf; outline-offset:2px; }
+tbody tr:hover td { background:#23232c; }
+label { display:block; margin:12px 0 6px; color:#c9cdd4; font-size:13px; font-weight:600; }
+input,select { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #3a3f4a; background:#0f1218; color:var(--text); min-height:44px; font-size:15px; }
+input::placeholder { color:#7f8691; }
+.card { background:var(--card); border-radius:12px; padding:20px; max-width:560px; border:1px solid var(--line); }
+a.fb, .link { color:#93c5fd; text-decoration:underline; }
+.empty { color:var(--muted); padding:24px 0; text-align:center; }
+.stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+.stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0; display:block; color:inherit; text-decoration:none; }
+.stat:hover { border-color:#555b66; }
+.stat.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.stat b { font-size:24px; display:block; }
 .stat span { color:var(--muted); font-size:12px; }
 .center { margin:48px auto; }
+.banner { padding:12px 14px; border-radius:10px; margin-bottom:16px; border:1px solid #2f6b45; background:#14301f; color:#d1fae5; }
+.banner.warn { border-color:#7a4b12; background:#3a2508; color:#fde68a; }
+.filterbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+.filterbar form { display:flex; gap:8px; align-items:center; flex:1; min-width:260px; }
+.filterbar input { flex:1; }
+.muted { color:var(--muted); }
+.small { font-size:13px; }
+.actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.stack { display:flex; flex-direction:column; gap:4px; }
+.plan-choices { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:6px; }
+.plan-choices label { margin:0; border:1px solid #3a3f4a; border-radius:10px; padding:10px; text-align:center; cursor:pointer; background:#0f1218; color:var(--text); min-height:44px; display:flex; align-items:center; justify-content:center; font-weight:600; }
+.plan-choices input { position:absolute; opacity:0; width:1px; height:1px; }
+.plan-choices label:has(input:checked) { border-color:var(--accent); background:#2a1519; box-shadow:0 0 0 1px var(--accent); }
+.plan-choices label:focus-within { outline:2px solid #f4b4bf; outline-offset:2px; }
+.section-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:20px 0 12px; flex-wrap:wrap; }
+.section-head h3 { margin:0; }
+.mobile-add { display:none; }
 @media (max-width:700px) {
+  header { padding:14px 16px; }
+  nav { padding:10px 16px; gap:8px; }
+  nav .who { width:100%; margin-left:0; justify-content:space-between; }
+  main { padding:16px; padding-bottom:92px; }
   .stats { grid-template-columns:repeat(2,1fr); }
-  table, tbody, tr, td { display:block; }
+  table, tbody, tr, td { display:block; width:100%; }
   thead { display:none; }
   table { background:transparent; }
-  tr { background:var(--card); border-radius:12px; margin-bottom:12px; }
+  tr { background:var(--card); border-radius:12px; margin-bottom:12px; border:1px solid var(--line); overflow:hidden; }
   tr + tr td { border-top:none; }
-  td { border:none; padding:6px 12px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
-  td::before { content:attr(data-label); color:var(--muted); font-weight:600; font-size:12px; }
+  td { border:none; padding:8px 12px; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  td::before { content:attr(data-label); color:var(--muted); font-weight:600; font-size:12px; flex:0 0 92px; }
+  .actions { width:100%; justify-content:stretch; }
+  .actions form.inline, .actions a { flex:1; }
+  .actions button, .actions .btn { width:100%; }
+  .filterbar form { min-width:0; width:100%; }
+  .plan-choices { grid-template-columns:repeat(2,1fr); }
+  .mobile-add { display:flex; position:fixed; right:16px; bottom:16px; z-index:20; box-shadow:0 8px 24px rgba(0,0,0,.35); }
 }
 "#;
 
-pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str) -> Markup {
+pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str, user: Option<&str>, is_admin: bool) -> Markup {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -60,6 +93,8 @@ pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str) -> M
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (title) }
+                link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='59' fill='%23131818'/%3E%3Ccircle cx='60' cy='60' r='56' fill='none' stroke='%239b2233' stroke-width='1.5'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%239b2233' stroke-width='1.5'/%3E%3Ctext x='60' y='62' text-anchor='middle' dominant-baseline='central' fill='%23fff' font-size='27' font-weight='900' font-family='Arial Black,sans-serif'%3EXGM%3C/text%3E%3C/svg%3E";
+                link rel="manifest" href="/manifest.json";
                 style { (PreEscaped(CSS)) }
             }
             body {
@@ -87,30 +122,47 @@ pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str) -> M
                     a href="/" class=(if active == "members" { "active" } else { "" }) { "Members" }
                     a href="/expiring" class=(if active == "expiring" { "active" } else { "" }) {
                         "Expiring Soon"
-                        @if expiring_count > 0 {
-                            span.badge { (expiring_count) }
-                        }
+                        @if expiring_count > 0 { span.badge { (expiring_count) } }
                     }
                     a href="/new" class=(if active == "new" { "active" } else { "" }) { "Add Member" }
-                    form.inline method="post" action="/logout" style="margin-left:auto" {
-                        button.ghost { "Logout" }
+                    @if user.is_some() {
+                        a href="/account/password" class=(if active == "account" { "active" } else { "" }) { "Password" }
+                    }
+                    @if is_admin {
+                        a href="/account/staff" class=(if active == "staff" { "active" } else { "" }) { "Staff" }
+                    }
+                    @if let Some(u) = user {
+                        div.who {
+                            span.small { "Signed in as " strong { (u) } @if is_admin { " (admin)" } }
+                            form.inline method="post" action="/logout" { button.ghost { "Logout" } }
+                        }
                     }
                 }
                 main { (body) }
+                @if active == "members" {
+                    a href="/new" class="btn mobile-add" aria-label="Add member" { "+ Add" }
+                }
             }
         }
     }
 }
 
-pub fn stat_cards(total: usize, valid: usize, soon: usize, expired: usize) -> Markup {
+pub fn stat_cards(total: usize, valid: usize, soon: usize, expired: usize, active: Option<&str>) -> Markup {
+    let a = active.unwrap_or_default();
+    let cls = |k:&str| if a==k {"stat active"} else {"stat"};
     html! {
         div.stats {
-            div.stat { b { (total) } span { "Total members" } }
-            div.stat { b { (valid) } span { "Valid" } }
-            div.stat { b { (soon) } span { "Expiring soon" } }
-            div.stat { b { (expired) } span { "Expired" } }
+            a href="/" class=(cls("")) { b { (total) } span { "Total members" } }
+            a href="/?status=valid" class=(cls("valid")) { b { (valid) } span { "Valid" } }
+            a href="/?status=expiring" class=(cls("expiring")) { b { (soon) } span { "Expiring soon" } }
+            a href="/?status=expired" class=(cls("expired")) { b { (expired) } span { "Expired" } }
         }
     }
+}
+
+pub fn banner(msg: &str, warn: bool) -> Markup {
+    let cls = if warn { "banner warn" } else { "banner" };
+    html! { div class=(cls) role="status" { (msg) } }
 }
 
 fn chip(status: &Status) -> Markup {
@@ -121,48 +173,48 @@ fn chip(status: &Status) -> Markup {
     }
 }
 
-pub fn member_table(list: &[Member]) -> Markup {
+fn expiry_cell(m: &Member) -> Markup {
+    let days = m.days_remaining();
+    let label = if days == 0 { "today".to_string() }
+        else if days == 1 { "in 1 day".to_string() }
+        else if days > 1 { format!("in {days} days") }
+        else if days == -1 { "1 day ago".to_string() }
+        else { format!("{} days ago", days.abs()) };
+    html! { div.stack { span { (m.expiry_date.format("%b %d, %Y")) } span.muted.small { "(" (label) ")" } } }
+}
+
+pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
     if list.is_empty() {
-        return html! {
-            div {
-                p.empty { "No members yet." }
-                p { a href="/new" { button { "Add Member" } } }
-            }
-        };
+        return html! { div { p.empty { (empty_msg) } @if empty_msg == "No members yet." { p style="text-align:center" { a href="/new" class="btn" { "Add Member" } } } } };
     }
     html! {
         table {
-            thead {
-                tr {
-                    th { "Name" } th { "Contact" } th { "Facebook" }
-                    th { "Start" } th { "Plan" } th { "Expires" } th { "Days Left" }
-                    th { "Status" } th { "Actions" }
-                }
-            }
+            thead { tr { th { "Name" } th { "Contact" } th { "Facebook" } th { "Start" } th { "Plan" } th { "Expires" } th { "Status" } th { "Actions" } } }
             tbody {
                 @for m in list {
                     tr {
                         td data-label="Name" { strong { (m.name) } }
-                        td data-label="Contact" { (m.phone) }
+                        td data-label="Contact" {
+                            @if m.phone.trim().is_empty() { span.muted { "-" } }
+                            @else { a.link href=(format!("tel:{}", m.phone.trim())) { (m.phone) } }
+                        }
                         td data-label="Facebook" {
-                            @if !m.facebook.is_empty() {
-                                a.fb href=(m.facebook.clone()) target="_blank" { "Link" }
-                            } @else { "-" }
+                            @if !m.facebook.trim().is_empty() { a.fb href=(m.facebook.clone()) target="_blank" rel="noopener" { "Open profile" } }
+                            @else { span.muted { "-" } }
                         }
                         td data-label="Start" { (m.start_date.format("%b %d, %Y")) }
                         td data-label="Plan" { (m.plan_months) " mo" }
-                        td data-label="Expires" { (m.expiry_date.format("%b %d, %Y")) }
-                        td data-label="Days Left" { (m.days_remaining()) }
+                        td data-label="Expires" { (expiry_cell(m)) }
                         td data-label="Status" { (chip(&m.status())) }
                         td data-label="Actions" {
-                            a href=(format!("/members/{}/edit", m.id)) { button.ghost { "Edit" } }
-                            " "
-                            form.inline method="post" action=(format!("/members/{}/renew", m.id)) {
-                                button { "Renew" }
-                            }
-                            " "
-                            form.inline method="post" action=(format!("/members/{}/delete", m.id)) {
-                                button.ghost { "Delete" }
+                            div.actions {
+                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) {
+                                    button onclick=(format!("return confirm('Renew {} for another {} month{}?')", m.name.replace('\'', ""), m.plan_months, if m.plan_months==1 {""} else {"s"})) { "Renew" }
+                                }
+                                a.btn.ghost href=(format!("/members/{}/edit", m.id)) { "Edit" }
+                                form.inline method="post" action=(format!("/members/{}/delete", m.id)) {
+                                    button.ghost onclick=(format!("return confirm('Delete {}? This can\\'t be undone.')", m.name.replace('\'', ""))) { "Delete" }
+                                }
                             }
                         }
                     }
@@ -172,64 +224,121 @@ pub fn member_table(list: &[Member]) -> Markup {
     }
 }
 
-pub fn add_form() -> Markup {
+pub fn search_bar(term: &str, status: &str) -> Markup {
+    let status_label = match status { "valid" => "Valid", "expiring" => "Expiring soon", "expired" => "Expired", _ => "" };
     html! {
-        div.card {
-            form method="post" action="/new" {
-                label { "Name" } input name="name" required placeholder="Juan Dela Cruz";
-                label { "Contact number" } input name="phone" placeholder="0917 123 4567";
-                label { "Facebook link" } input name="facebook" type="url" placeholder="https://facebook.com/...";
-                label { "Start date" } input name="start_date" type="date";
-                label { "Plan length" }
-                select name="plan_months" {
-                    option value="1" { "1 month" }
-                    option value="3" { "3 months" }
-                    option value="6" { "6 months" }
-                    option value="12" { "12 months" }
-                }
-                p { button { "Add Member" } }
+        div.filterbar {
+            form method="get" action="/" {
+                input name="q" value=(term) placeholder="Search by name or contact...";
+                @if !status.is_empty() { input type="hidden" name="status" value=(status); }
+                button type="submit" { "Search" }
             }
-        }
-    }
-}
-
-pub fn edit_form(m: &Member) -> Markup {
-    html! {
-        div.card {
-            form method="post" action=(format!("/members/{}/edit", m.id)) {
-                label { "Name" } input name="name" required value=(m.name.clone());
-                label { "Contact number" } input name="phone" value=(m.phone.clone());
-                label { "Facebook link" } input name="facebook" type="url" value=(m.facebook.clone());
-                p {
-                    button { "Save" }
+            @if !term.is_empty() || !status_label.is_empty() {
+                span.small.muted {
+                    "Showing: "
+                    @if !term.is_empty() { "search \"" (term) "\"" }
+                    @if !term.is_empty() && !status_label.is_empty() { ", " }
+                    @if !status_label.is_empty() { (status_label) }
                     " "
-                    a href="/" { button.ghost { "Cancel" } }
+                    a.link href="/" { "Clear" }
                 }
             }
         }
     }
 }
 
-pub fn search_bar(term: &str) -> Markup {
+pub fn add_form(error: Option<&str>, today: &str) -> Markup {
     html! {
-        form method="get" action="/" style="margin-bottom:16px" {
-            input name="q" value=(term) placeholder="Search by name or contact...";
-            " "
-            button { "Search" }
+        div.card {
+            @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
+            form method="post" action="/new" {
+                label for="name" { "Name" } input id="name" name="name" required maxlength="100" placeholder="Juan Dela Cruz";
+                label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" placeholder="0917 123 4567";
+                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="url" placeholder="https://facebook.com/...";
+                label for="start_date" { "Start date" } input id="start_date" name="start_date" type="date" required value=(today);
+                label { "Plan length" }
+                div.plan-choices {
+                    @for (v, label, checked) in [(1u32, "1 month", false), (3, "3 months", true), (6, "6 months", false), (12, "12 months", false)] {
+                        label { input type="radio" name="plan_months" value=(v.to_string()) required checked[checked]; (label) }
+                    }
+                }
+                p { button type="submit" { "Add Member" } }
+            }
         }
     }
 }
 
-pub fn login_page(error: bool) -> Markup {
+pub fn edit_form(m: &Member, error: Option<&str>) -> Markup {
+    html! {
+        div.card {
+            @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
+            form method="post" action=(format!("/members/{}/edit", m.id)) {
+                label for="name" { "Name" } input id="name" name="name" required maxlength="100" value=(m.name.clone());
+                label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" value=(m.phone.clone());
+                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="url" value=(m.facebook.clone());
+                p { button { "Save" } " " a.btn.ghost href="/" { "Cancel" } }
+            }
+        }
+    }
+}
+
+pub fn login_page(error: bool, msg: Option<&str>) -> Markup {
     html! {
         div.card.center {
-            @if error {
-                p style="color:#fca5a5" { "Invalid username or password." }
-            }
+            @if error { p style="color:#fca5a5" role="alert" { (msg.unwrap_or("Invalid username or password.")) } }
             form method="post" action="/login" {
-                label { "Username" } input name="username" required;
-                label { "Password" } input name="password" type="password" required;
+                label for="username" { "Username" } input id="username" name="username" required;
+                label for="password" { "Password" } input id="password" name="password" type="password" required;
                 p { button { "Sign in" } }
+            }
+        }
+    }
+}
+
+pub fn password_form(error: Option<&str>) -> Markup {
+    html! {
+        div.card {
+            @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
+            form method="post" action="/account/password" {
+                label for="current" { "Current password" } input id="current" name="current" type="password" required;
+                label for="new_password" { "New password" } input id="new_password" name="new_password" type="password" required minlength="8";
+                p.muted.small { "Use at least 8 characters." }
+                p { button { "Change password" } }
+            }
+        }
+    }
+}
+
+pub fn staff_page(users: &[(String, String)], error: Option<&str>) -> Markup {
+    html! {
+        div.card style="margin-bottom:16px" {
+            @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
+            h3 { "Add staff account" }
+            form method="post" action="/account/staff" {
+                label for="username" { "Username" } input id="username" name="username" required maxlength="50";
+                label for="password" { "Password" } input id="password" name="password" type="password" required minlength="8";
+                p { button { "Add staff" } }
+            }
+        }
+        div.card {
+            h3 { "Accounts" }
+            table {
+                thead { tr { th { "Username" } th { "Role" } th { "Actions" } } }
+                tbody {
+                    @for (u, role) in users {
+                        tr {
+                            td data-label="Username" { (u) }
+                            td data-label="Role" { (role) }
+                            td data-label="Actions" {
+                                @if role != "admin" {
+                                    form.inline method="post" action=(format!("/account/staff/{}/delete", u)) {
+                                        button.ghost onclick=(format!("return confirm('Delete account {}?')", u.replace('\'', ""))) { "Delete" }
+                                    }
+                                } @else { span.muted { "-" } }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

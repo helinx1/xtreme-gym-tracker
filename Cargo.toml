@@ -6,8 +6,9 @@ edition = "2021"
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
+libsql = { version = "0.10.0", default-features = false, features = ["core", "remote"] }
 chrono = { version = "0.4", features = ["serde"] }
 maud = "0.26"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
+ureq = { version = "2", features = ["json"] }
