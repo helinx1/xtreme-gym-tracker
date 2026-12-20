@@ -97,6 +97,8 @@ mod tests {
         assert_eq!(normalize_url("https://fb.com/juan"), "https://fb.com/juan");
         assert_eq!(normalize_url("  facebook.com/x  "), "https://facebook.com/x");
         assert_eq!(normalize_url(""), "");
+        // non-http schemes can't survive: they get an https:// prefix, so no javascript: hrefs
+        assert_eq!(normalize_url("javascript:alert(1)"), "https://javascript:alert(1)");
     }
 
     #[test]

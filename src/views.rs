@@ -1,4 +1,4 @@
-use crate::models::{Member, Status};
+use crate::models::{normalize_url, Member, Status};
 use maud::{html, Markup, PreEscaped, DOCTYPE};
 
 pub const CSS: &str = r#"
@@ -261,7 +261,7 @@ pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
                             @else { a.link href=(format!("tel:{}", m.phone.trim())) { (m.phone) } }
                         }
                         td data-label="Facebook" {
-                            @if !m.facebook.trim().is_empty() { a.fb href=(m.facebook.clone()) target="_blank" rel="noopener" { "Open profile" } }
+                            @if !m.facebook.trim().is_empty() { a.fb href=(normalize_url(&m.facebook)) target="_blank" rel="noopener" { "Open profile" } }
                             @else { span.muted { "-" } }
                         }
                         td data-label="Start" { (m.start_date.format("%b %d, %Y")) }
