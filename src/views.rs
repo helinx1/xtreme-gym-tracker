@@ -2,7 +2,7 @@ use crate::models::{Member, Status};
 use maud::{html, Markup, PreEscaped, DOCTYPE};
 
 pub const CSS: &str = r#"
-:root { --bg:#131318; --card:#1c1c24; --text:#f4f4f5; --muted:#a0a4ae; --accent:#9b2233; --line:#2a2a34; }
+:root { --bg:#131318; --card:#1c1c24; --text:#f4f4f5; --muted:#a0a4ae; --accent:#9b2233; --line:#2a2a34; --m-in:150ms; --m-press:90ms; --m-close:120ms; --m-slide:240ms; --m-ease:cubic-bezier(.2,.8,.2,1); --m-ease-enter:cubic-bezier(.22,1,.36,1); }
 * { box-sizing:border-box; }
 body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); font-size:16px; line-height:1.45; }
 header { background:var(--card); padding:16px 24px; border-bottom:3px solid var(--accent); display:flex; align-items:center; gap:16px; }
@@ -10,7 +10,7 @@ header .logo { width:64px; height:64px; flex-shrink:0; }
 header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
 header .tag { margin:4px 0 0; color:var(--muted); font-size:13px; }
 nav { padding:12px 24px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-nav a { color:var(--text); text-decoration:none; padding:10px 14px; border-radius:8px; background:var(--card); font-size:14px; min-height:44px; display:inline-flex; align-items:center; }
+nav a { color:var(--text); text-decoration:none; padding:10px 14px; border-radius:8px; background:var(--card); font-size:14px; min-height:44px; display:inline-flex; align-items:center; transition:background-color var(--m-in) var(--m-ease); }
 nav a:hover { background:var(--accent); }
 nav a.active { background:var(--accent); }
 nav .badge { background:#fff; color:var(--accent); border-radius:999px; padding:1px 7px; font-size:11px; margin-left:6px; font-weight:700; }
@@ -27,22 +27,25 @@ tr + tr td { border-top:1px solid #30303a; }
 .chip.soon { background:#78350f; color:#fde68a; }
 .chip.expired { background:#7f1d1d; color:#fecaca; }
 form.inline { display:inline; }
-button, .btn { background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:14px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+button, .btn { background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:14px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; transition:transform var(--m-press) var(--m-ease), filter var(--m-in) var(--m-ease), background-color var(--m-in) var(--m-ease), border-color var(--m-in) var(--m-ease); }
 button.ghost, .btn.ghost { background:transparent; border:1px solid #555b66; color:var(--text); }
 button:hover, .btn:hover { transform:translateY(-1px); filter:brightness(1.05); }
-button:active, .btn:active { transform:translateY(0); }
+button:active, .btn:active { transform:translateY(0) scale(.985); }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid #f4b4bf; outline-offset:2px; }
 tbody tr:hover td { background:#23232c; }
 label { display:block; margin:12px 0 6px; color:#c9cdd4; font-size:13px; font-weight:600; }
-input,select { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #3a3f4a; background:#0f1218; color:var(--text); min-height:44px; font-size:15px; }
+input,select { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #3a3f4a; background:#0f1218; color:var(--text); min-height:44px; font-size:15px; transition:border-color 140ms var(--m-ease), box-shadow 140ms var(--m-ease); }
+input:focus, select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(155,34,51,.22); }
 input::placeholder { color:#7f8691; }
-.card { background:var(--card); border-radius:12px; padding:20px; max-width:560px; border:1px solid var(--line); }
+.card { background:var(--card); border-radius:12px; padding:20px; max-width:560px; border:1px solid var(--line); animation:row-in 240ms var(--m-ease-enter) both; }
 a.fb, .link { color:#93c5fd; text-decoration:underline; }
 .empty { color:var(--muted); padding:24px 0; text-align:center; }
 .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
-.stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0; display:block; color:inherit; text-decoration:none; }
-.stat:hover { border-color:#555b66; }
+.stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0; display:block; color:inherit; text-decoration:none; position:relative; transition:transform 180ms var(--m-ease), border-color 180ms var(--m-ease), box-shadow 180ms var(--m-ease); }
+.stat:hover { border-color:#555b66; transform:translateY(-2px); }
 .stat.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.stat::after { content:""; position:absolute; left:14px; right:14px; bottom:6px; height:2px; border-radius:2px; background:var(--accent); transform:scaleX(0); transform-origin:left center; transition:transform var(--m-slide) var(--m-ease); }
+.stat.active::after { transform:scaleX(1); }
 .stat b { font-size:24px; display:block; }
 .stat span { color:var(--muted); font-size:12px; }
 .center { margin:48px auto; }
@@ -83,6 +86,56 @@ a.fb, .link { color:#93c5fd; text-decoration:underline; }
   .plan-choices { grid-template-columns:repeat(2,1fr); }
   .mobile-add { display:flex; position:fixed; right:16px; bottom:16px; z-index:20; box-shadow:0 8px 24px rgba(0,0,0,.35); }
 }
+/* motion layer: enter/exit + confirm dialog, transform/opacity only */
+@keyframes row-in { from { opacity:0; transform:translateY(6px); } }
+@keyframes banner-in { from { opacity:0; transform:translateY(-4px); } }
+tbody tr { animation:row-in 240ms var(--m-ease-enter) both; animation-delay:calc(var(--i,0) * 30ms); }
+.banner { animation:banner-in 200ms var(--m-ease-enter) both; }
+.modal { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:12px; padding:20px; width:min(380px, calc(100vw - 32px)); opacity:0; transform:translateY(8px) scale(.98); transition:opacity var(--m-close) var(--m-ease), transform var(--m-close) var(--m-ease), display var(--m-close) allow-discrete; }
+.modal:modal { opacity:1; transform:none; }
+@starting-style { .modal:modal { opacity:0; transform:translateY(8px) scale(.98); } }
+.modal::backdrop { background:rgba(8,8,12,.6); opacity:0; transition:opacity var(--m-close) var(--m-ease); }
+.modal:modal::backdrop { opacity:1; }
+@starting-style { .modal:modal::backdrop { opacity:0; } }
+.modal h3 { margin:0 0 8px; }
+.modal p { margin:0; color:var(--muted); }
+.modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation:auto; }
+  ::view-transition-old(root) { animation:160ms ease-out both vt-out; }
+  ::view-transition-new(root) { animation:240ms var(--m-ease-enter) both vt-in; }
+  @keyframes vt-out { to { opacity:0; transform:translateY(-6px); } }
+  @keyframes vt-in { from { opacity:0; transform:translateY(8px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0ms !important; transition-duration:.01ms !important; }
+}
+"#;
+
+pub const JS: &str = r#"
+(function () {
+  var dlg = document.getElementById('confirm-dialog');
+  if (!dlg || !dlg.showModal) return;
+  var msg = document.getElementById('confirm-msg');
+  var ok = document.getElementById('confirm-ok');
+  var target = null;
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-confirm]'), function (f) {
+    f.addEventListener('submit', function (e) {
+      if (dlg.open) return;
+      e.preventDefault();
+      target = f;
+      msg.textContent = f.getAttribute('data-confirm');
+      ok.textContent = f.getAttribute('data-ok') || 'Confirm';
+      dlg.showModal();
+    });
+  });
+  ok.addEventListener('click', function () {
+    if (!target) return;
+    var f = target;
+    target = null;
+    f.requestSubmit();
+  });
+})();
 "#;
 
 pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str, user: Option<&str>, is_admin: bool) -> Markup {
@@ -142,6 +195,15 @@ pub fn page(title: &str, body: Markup, expiring_count: usize, active: &str, user
                 @if active == "members" {
                     a href="/new" class="btn mobile-add" aria-label="Add member" { "+ Add" }
                 }
+                dialog.modal id="confirm-dialog" aria-labelledby="confirm-title" {
+                    h3 id="confirm-title" { "Confirm" }
+                    p id="confirm-msg" { " " }
+                    form method="dialog" class="modal-actions" {
+                        button.ghost value="cancel" autofocus { "Cancel" }
+                        button id="confirm-ok" value="ok" { "Confirm" }
+                    }
+                }
+                script { (PreEscaped(JS)) }
             }
         }
     }
@@ -191,8 +253,8 @@ pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
         table {
             thead { tr { th { "Name" } th { "Contact" } th { "Facebook" } th { "Start" } th { "Plan" } th { "Expires" } th { "Status" } th { "Actions" } } }
             tbody {
-                @for m in list {
-                    tr {
+                @for (i, m) in list.iter().enumerate() {
+                    tr style=(format!("--i:{}", i.min(11))) {
                         td data-label="Name" { strong { (m.name) } }
                         td data-label="Contact" {
                             @if m.phone.trim().is_empty() { span.muted { "-" } }
@@ -208,12 +270,12 @@ pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
                         td data-label="Status" { (chip(&m.status())) }
                         td data-label="Actions" {
                             div.actions {
-                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) {
-                                    button onclick=(format!("return confirm('Renew {} for another {} month{}?')", m.name.replace('\'', ""), m.plan_months, if m.plan_months==1 {""} else {"s"})) { "Renew" }
+                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) data-confirm=(format!("Renew {} for another {} month{}?", m.name.replace('\'', ""), m.plan_months, if m.plan_months==1 {""} else {"s"})) data-ok="Renew" {
+                                    button { "Renew" }
                                 }
                                 a.btn.ghost href=(format!("/members/{}/edit", m.id)) { "Edit" }
-                                form.inline method="post" action=(format!("/members/{}/delete", m.id)) {
-                                    button.ghost onclick=(format!("return confirm('Delete {}? This can\\'t be undone.')", m.name.replace('\'', ""))) { "Delete" }
+                                form.inline method="post" action=(format!("/members/{}/delete", m.id)) data-confirm=(format!("Delete {}? This can't be undone.", m.name.replace('\'', ""))) data-ok="Delete" {
+                                    button.ghost { "Delete" }
                                 }
                             }
                         }
@@ -254,7 +316,7 @@ pub fn add_form(error: Option<&str>, today: &str) -> Markup {
             form method="post" action="/new" {
                 label for="name" { "Name" } input id="name" name="name" required maxlength="100" placeholder="Juan Dela Cruz";
                 label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" placeholder="0917 123 4567";
-                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="url" placeholder="https://facebook.com/...";
+                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="text" placeholder="facebook.com/yourpage";
                 label for="start_date" { "Start date" } input id="start_date" name="start_date" type="date" required value=(today);
                 label { "Plan length" }
                 div.plan-choices {
@@ -275,7 +337,7 @@ pub fn edit_form(m: &Member, error: Option<&str>) -> Markup {
             form method="post" action=(format!("/members/{}/edit", m.id)) {
                 label for="name" { "Name" } input id="name" name="name" required maxlength="100" value=(m.name.clone());
                 label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" value=(m.phone.clone());
-                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="url" value=(m.facebook.clone());
+                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="text" value=(m.facebook.clone());
                 p { button { "Save" } " " a.btn.ghost href="/" { "Cancel" } }
             }
         }
@@ -325,14 +387,14 @@ pub fn staff_page(users: &[(String, String)], error: Option<&str>) -> Markup {
             table {
                 thead { tr { th { "Username" } th { "Role" } th { "Actions" } } }
                 tbody {
-                    @for (u, role) in users {
-                        tr {
+                    @for (i, (u, role)) in users.iter().enumerate() {
+                        tr style=(format!("--i:{}", i.min(11))) {
                             td data-label="Username" { (u) }
                             td data-label="Role" { (role) }
                             td data-label="Actions" {
                                 @if role != "admin" {
-                                    form.inline method="post" action=(format!("/account/staff/{}/delete", u)) {
-                                        button.ghost onclick=(format!("return confirm('Delete account {}?')", u.replace('\'', ""))) { "Delete" }
+                                    form.inline method="post" action=(format!("/account/staff/{}/delete", u)) data-confirm=(format!("Delete account {}?", u)) data-ok="Delete" {
+                                        button.ghost { "Delete" }
                                     }
                                 } @else { span.muted { "-" } }
                             }
