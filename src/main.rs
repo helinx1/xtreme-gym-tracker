@@ -24,7 +24,29 @@ type Db = AppState;
 const COOKIE: &str = "rg_session";
 
 #[derive(Deserialize)]
-struct NewMember { name: String, #[serde(default)] phone: String, #[serde(default)] facebook: String, #[serde(default)] start_date: String, #[serde(default)] plan_months: u32 }
+struct NewMember {
+    name: String,
+    #[serde(default)] phone: String,
+    #[serde(default)] facebook: String,
+    #[serde(default)] start_date: String,
+    #[serde(default)] plan_months: String,
+    #[serde(default)] plan_length: String,
+    #[serde(default)] plan_unit: String,
+}
+
+fn parse_plan(form: &NewMember) -> Result<(u32, models::PlanUnit), &'static str> {
+    use models::{validate_plan, PlanUnit};
+    if form.plan_months == "custom" {
+        let unit = PlanUnit::parse(form.plan_unit.trim()).ok_or("Choose months or days for the custom plan.")?;
+        let len: u32 = form.plan_length.trim().parse().map_err(|_| "Enter a whole number for the custom plan length.")?;
+        validate_plan(unit, len)?;
+        Ok((len, unit))
+    } else {
+        let len: u32 = form.plan_months.trim().parse().map_err(|_| "Choose a plan length.")?;
+        validate_plan(PlanUnit::Months, len)?;
+        Ok((len, PlanUnit::Months))
+    }
+}
 #[derive(Deserialize)]
 struct EditMember { name: String, #[serde(default)] phone: String, #[serde(default)] facebook: String }
 #[derive(Deserialize)]
@@ -140,9 +162,11 @@ async fn index(State(st): State<Db>, headers: HeaderMap, Query(q): Query<std::co
     if !term.is_empty() { members.retain(|m| m.name.to_lowercase().contains(&term) || m.phone.to_lowercase().contains(&term)); }
     if !status.is_empty() { members.retain(|m| models::status_matches(m, Some(&status))); }
     let empty_msg = if total == 0 { "No members yet." } else { "No members match this search/filter." };
+    let pending_list = if is_admin { db::list_pending(&st.conn).await.unwrap_or_default() } else { Vec::new() };
     let body = maud::html! {
         h2 { "Members" }
         @if !msg.is_empty() { (views::banner(&msg, false)) }
+        @if is_admin { (views::pending_table(&pending_list)) }
         (views::stat_cards(total, valid, soon_count, expired, Some(&status)))
         (views::search_bar(&term_raw, &status))
         @if status.is_empty() && term_raw.is_empty() && !soon_list.is_empty() {
@@ -171,7 +195,7 @@ async fn new_form(State(st): State<Db>, headers: HeaderMap) -> Response {
     let is_admin = is_admin_role(&st, &user).await;
     let soon = expiring_soon(&st).await;
     let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
-    let body = maud::html! { h2 { "Add Member" } (views::add_form(None, &today)) };
+    let body = maud::html! { h2 { "Add Member" } (views::add_form(None, &today, &views::AddFormValues::default())) };
     Html(views::page("Add Member", body, soon, "new", Some(&user), is_admin).into_string()).into_response()
 }
 
@@ -180,14 +204,24 @@ async fn create(State(st): State<Db>, headers: HeaderMap, Form(form): Form<NewMe
     let is_admin = is_admin_role(&st, &user).await;
     let soon = expiring_soon(&st).await;
     let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
-    if let Err(msg) = models::validate_member(&form.name, &form.phone, form.plan_months) {
-        let body = maud::html! { h2 { "Add Member" } (views::add_form(Some(msg), &today)) };
+    let plan = parse_plan(&form);
+    let err = models::validate_member(&form.name, &form.phone).err().or_else(|| plan.as_ref().err().copied());
+    if let Some(msg) = err {
+        let values = views::AddFormValues {
+            name: form.name.clone(), phone: form.phone.clone(), facebook: form.facebook.clone(),
+            start_date: form.start_date.clone(), plan: form.plan_months.clone(),
+            plan_length: form.plan_length.clone(), plan_unit: form.plan_unit.clone(),
+        };
+        let body = maud::html! { h2 { "Add Member" } (views::add_form(Some(msg), &today, &values)) };
         return Html(views::page("Add Member", body, soon, "new", Some(&user), is_admin).into_string()).into_response();
     }
+    let (plan_length, plan_unit) = plan.unwrap_or((3, models::PlanUnit::Months));
     let start = NaiveDate::parse_from_str(&form.start_date, "%Y-%m-%d").unwrap_or_else(|_| Utc::now().date_naive());
     let name = form.name.trim().to_string();
-    let _ = db::add(&st.conn, &name, form.phone.trim(), &models::normalize_url(&form.facebook), start, form.plan_months).await;
-    Redirect::to(&format!("/?msg={}+added", name.replace(' ', "+"))).into_response()
+    let pending = !is_admin;
+    let _ = db::add(&st.conn, &name, form.phone.trim(), &models::normalize_url(&form.facebook), start, plan_length, plan_unit, pending, &user).await;
+    let msg = if pending { format!("{}+submitted+for+admin+approval", name.replace(' ', "+")) } else { format!("{}+added", name.replace(' ', "+")) };
+    Redirect::to(&format!("/?msg={msg}")).into_response()
 }
 
 async fn edit_form(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
@@ -195,6 +229,7 @@ async fn edit_form(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>
     let is_admin = is_admin_role(&st, &user).await;
     let soon = expiring_soon(&st).await;
     match db::get(&st.conn, id).await.unwrap_or(None) {
+        Some(m) if m.pending => Redirect::to("/").into_response(),
         Some(m) => {
             let body = maud::html! { h2 { "Edit Member" } (views::edit_form(&m, None)) };
             Html(views::page("Edit Member", body, soon, "members", Some(&user), is_admin).into_string()).into_response()
@@ -207,6 +242,9 @@ async fn edit_post(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>
     let Some(user) = current_user(&st, &headers).await else { return redirect_login(); };
     let is_admin = is_admin_role(&st, &user).await;
     let soon = expiring_soon(&st).await;
+    if db::get(&st.conn, id).await.unwrap_or(None).is_some_and(|m| m.pending) {
+        return Redirect::to("/").into_response();
+    }
     if form.name.trim().is_empty() || form.name.trim().len() > 100 {
         if let Some(m) = db::get(&st.conn, id).await.unwrap_or(None) {
             let body = maud::html! { h2 { "Edit Member" } (views::edit_form(&m, Some("Name is required (max 100 chars)."))) };
@@ -219,13 +257,27 @@ async fn edit_post(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>
 
 async fn renew(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
     if current_user(&st, &headers).await.is_none() { return redirect_login(); }
+    if db::get(&st.conn, id).await.unwrap_or(None).is_some_and(|m| m.pending) { return Redirect::to("/").into_response(); }
     let _ = db::renew(&st.conn, id).await;
     Redirect::to("/?msg=Member+renewed").into_response()
 }
 async fn delete(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
     if current_user(&st, &headers).await.is_none() { return redirect_login(); }
+    if db::get(&st.conn, id).await.unwrap_or(None).is_some_and(|m| m.pending) { return Redirect::to("/").into_response(); }
     let _ = db::delete(&st.conn, id).await;
     Redirect::to("/?msg=Member+deleted").into_response()
+}
+async fn approve(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let Some(user) = current_user(&st, &headers).await else { return redirect_login(); };
+    if !is_admin_role(&st, &user).await { return Redirect::to("/").into_response(); }
+    let changed = db::approve(&st.conn, id).await.unwrap_or(false);
+    Redirect::to(if changed { "/?msg=Member+approved" } else { "/?msg=Nothing+to+approve" }).into_response()
+}
+async fn reject(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let Some(user) = current_user(&st, &headers).await else { return redirect_login(); };
+    if !is_admin_role(&st, &user).await { return Redirect::to("/").into_response(); }
+    let changed = db::reject(&st.conn, id).await.unwrap_or(false);
+    Redirect::to(if changed { "/?msg=Request+rejected" } else { "/?msg=Nothing+to+reject" }).into_response()
 }
 
 async fn password_form(State(st): State<Db>, headers: HeaderMap) -> Response {
@@ -332,6 +384,8 @@ pub fn router(st: Db) -> Router {
         .route("/members/{id}/edit", get(edit_form).post(edit_post))
         .route("/members/{id}/renew", post(renew))
         .route("/members/{id}/delete", post(delete))
+        .route("/members/{id}/approve", post(approve))
+        .route("/members/{id}/reject", post(reject))
         .route("/account/password", get(password_form).post(password_post))
         .route("/account/staff", get(staff_page).post(staff_post))
         .route("/account/staff/{username}/delete", post(staff_delete))
@@ -354,4 +408,33 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
     println!("listening on {port}");
     axum::serve(listener, app).await.unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form(plan_months: &str, plan_length: &str, plan_unit: &str) -> NewMember {
+        NewMember { name: "X".into(), phone: String::new(), facebook: String::new(), start_date: String::new(), plan_months: plan_months.into(), plan_length: plan_length.into(), plan_unit: plan_unit.into() }
+    }
+
+    #[test]
+    fn preset_plan_parses() {
+        assert_eq!(parse_plan(&form("6", "", "")), Ok((6, models::PlanUnit::Months)));
+    }
+
+    #[test]
+    fn custom_plan_parses() {
+        assert_eq!(parse_plan(&form("custom", "45", "days")), Ok((45, models::PlanUnit::Days)));
+        assert_eq!(parse_plan(&form("custom", "18", "months")), Ok((18, models::PlanUnit::Months)));
+    }
+
+    #[test]
+    fn custom_plan_rejects_bad_input() {
+        for (l, u) in [("0", "days"), ("400", "days"), ("abc", "months"), ("5", "weeks"), ("5", "")] {
+            assert!(parse_plan(&form("custom", l, u)).is_err(), "{l} {u}");
+        }
+        assert!(parse_plan(&form("", "", "")).is_err());
+        assert!(parse_plan(&form("custom", "61", "months")).is_err());
+    }
 }

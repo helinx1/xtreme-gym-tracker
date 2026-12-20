@@ -17,11 +17,37 @@ pub fn status_for(days_remaining: i64) -> Status {
     }
 }
 
-/// Expiry = start date + plan length in months.
-pub fn expiry(start: NaiveDate, plan_months: u32) -> NaiveDate {
-    start
-        .checked_add_months(chrono::Months::new(plan_months))
-        .unwrap_or(start + chrono::Duration::days(30 * plan_months as i64))
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlanUnit {
+    Months,
+    Days,
+}
+
+impl PlanUnit {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "months" => Some(Self::Months),
+            "days" => Some(Self::Days),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Months => "months",
+            Self::Days => "days",
+        }
+    }
+}
+
+/// Expiry = start date + plan length in months (calendar) or days.
+pub fn expiry(start: NaiveDate, length: u32, unit: PlanUnit) -> NaiveDate {
+    match unit {
+        PlanUnit::Months => start
+            .checked_add_months(chrono::Months::new(length))
+            .unwrap_or(start + chrono::Duration::days(30 * length as i64)),
+        PlanUnit::Days => start + chrono::Duration::days(length as i64),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -31,8 +57,11 @@ pub struct Member {
     pub phone: String,
     pub facebook: String,
     pub start_date: NaiveDate,
-    pub plan_months: u32,
+    pub plan_length: u32,
+    pub plan_unit: PlanUnit,
     pub expiry_date: NaiveDate,
+    pub pending: bool,
+    pub requested_by: String,
 }
 
 impl Member {
@@ -43,9 +72,18 @@ impl Member {
     pub fn status(&self) -> Status {
         status_for(self.days_remaining())
     }
+
+    pub fn plan_text(&self) -> String {
+        match (self.plan_unit, self.plan_length) {
+            (PlanUnit::Months, 1) => "1 month".to_string(),
+            (PlanUnit::Months, n) => format!("{n} months"),
+            (PlanUnit::Days, 1) => "1 day".to_string(),
+            (PlanUnit::Days, n) => format!("{n} days"),
+        }
+    }
 }
 
-pub fn validate_member(name: &str, phone: &str, plan_months: u32) -> Result<(), &'static str> {
+pub fn validate_member(name: &str, phone: &str) -> Result<(), &'static str> {
     let name = name.trim();
     if name.is_empty() || name.len() > 100 {
         return Err("Name is required (max 100 chars).");
@@ -53,10 +91,16 @@ pub fn validate_member(name: &str, phone: &str, plan_months: u32) -> Result<(), 
     if phone.trim().len() > 30 {
         return Err("Phone must be 30 characters or less.");
     }
-    if !matches!(plan_months, 1 | 3 | 6 | 12) {
-        return Err("Plan must be 1, 3, 6, or 12 months.");
-    }
     Ok(())
+}
+
+pub fn validate_plan(unit: PlanUnit, length: u32) -> Result<(), &'static str> {
+    match unit {
+        PlanUnit::Months if (1..=60).contains(&length) => Ok(()),
+        PlanUnit::Days if (1..=365).contains(&length) => Ok(()),
+        PlanUnit::Months => Err("Plan length must be 1 to 60 months."),
+        PlanUnit::Days => Err("Plan length must be 1 to 365 days."),
+    }
 }
 
 /// Prefix https:// when no scheme was typed, so stored links are clickable.
@@ -104,7 +148,41 @@ mod tests {
     #[test]
     fn expiry_math() {
         let s = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
-        assert_eq!(expiry(s, 1), NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
-        assert_eq!(expiry(s, 3), NaiveDate::from_ymd_opt(2026, 4, 30).unwrap());
+        assert_eq!(expiry(s, 1, PlanUnit::Months), NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
+        assert_eq!(expiry(s, 3, PlanUnit::Months), NaiveDate::from_ymd_opt(2026, 4, 30).unwrap());
+    }
+
+    #[test]
+    fn plan_expiry_units() {
+        let s = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        assert_eq!(expiry(s, 45, PlanUnit::Days), NaiveDate::from_ymd_opt(2026, 3, 17).unwrap());
+        assert_eq!(expiry(s, 18, PlanUnit::Months), NaiveDate::from_ymd_opt(2027, 7, 31).unwrap());
+    }
+
+    #[test]
+    fn plan_validation() {
+        assert!(validate_plan(PlanUnit::Months, 1).is_ok());
+        assert!(validate_plan(PlanUnit::Months, 60).is_ok());
+        assert!(validate_plan(PlanUnit::Months, 0).is_err());
+        assert!(validate_plan(PlanUnit::Months, 61).is_err());
+        assert!(validate_plan(PlanUnit::Days, 45).is_ok());
+        assert!(validate_plan(PlanUnit::Days, 365).is_ok());
+        assert!(validate_plan(PlanUnit::Days, 0).is_err());
+        assert!(validate_plan(PlanUnit::Days, 366).is_err());
+        assert_eq!(PlanUnit::parse("days"), Some(PlanUnit::Days));
+        assert_eq!(PlanUnit::parse("weeks"), None);
+    }
+
+    #[test]
+    fn plan_text() {
+        let mk = |length, unit| Member {
+            id: 1, name: "x".into(), phone: String::new(), facebook: String::new(),
+            start_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(), plan_length: length, plan_unit: unit,
+            expiry_date: NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(), pending: false, requested_by: String::new(),
+        };
+        assert_eq!(mk(1, PlanUnit::Months).plan_text(), "1 month");
+        assert_eq!(mk(3, PlanUnit::Months).plan_text(), "3 months");
+        assert_eq!(mk(1, PlanUnit::Days).plan_text(), "1 day");
+        assert_eq!(mk(45, PlanUnit::Days).plan_text(), "45 days");
     }
 }

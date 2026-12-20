@@ -58,11 +58,16 @@ a.fb, .link { color:#93c5fd; text-decoration:underline; }
 .small { font-size:13px; }
 .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .stack { display:flex; flex-direction:column; gap:4px; }
-.plan-choices { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:6px; }
+.plan-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr)); gap:8px; margin-top:6px; }
 .plan-choices label { margin:0; border:1px solid #3a3f4a; border-radius:10px; padding:10px; text-align:center; cursor:pointer; background:#0f1218; color:var(--text); min-height:44px; display:flex; align-items:center; justify-content:center; font-weight:600; }
 .plan-choices input { position:absolute; opacity:0; width:1px; height:1px; }
 .plan-choices label:has(input:checked) { border-color:var(--accent); background:#2a1519; box-shadow:0 0 0 1px var(--accent); }
 .plan-choices label:focus-within { outline:2px solid #f4b4bf; outline-offset:2px; }
+.plan-custom { margin-top:10px; }
+.plan-custom-row { display:flex; gap:8px; }
+.plan-custom-row input { flex:1; }
+.plan-custom-row select { width:auto; min-width:120px; }
+.pending { margin-bottom:16px; }
 .section-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:20px 0 12px; flex-wrap:wrap; }
 .section-head h3 { margin:0; }
 .mobile-add { display:none; }
@@ -114,6 +119,20 @@ tbody tr { animation:row-in 240ms var(--m-ease-enter) both; animation-delay:calc
 
 pub const JS: &str = r#"
 (function () {
+  var custom = document.getElementById('plan-custom');
+  if (custom) {
+    var customRadio = document.getElementById('plan-custom-radio');
+    var sync = function (focus) {
+      var on = customRadio.checked;
+      custom.hidden = !on;
+      custom.querySelectorAll('input,select').forEach(function (el) { el.disabled = !on; });
+      if (on && focus) { var n = document.getElementById('plan_length'); if (n) n.focus(); }
+    };
+    document.querySelectorAll('input[name="plan_months"]').forEach(function (r) {
+      r.addEventListener('change', function () { sync(true); });
+    });
+    sync(false);
+  }
   var dlg = document.getElementById('confirm-dialog');
   if (!dlg || !dlg.showModal) return;
   var msg = document.getElementById('confirm-msg');
@@ -265,12 +284,12 @@ pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
                             @else { span.muted { "-" } }
                         }
                         td data-label="Start" { (m.start_date.format("%b %d, %Y")) }
-                        td data-label="Plan" { (m.plan_months) " mo" }
+                        td data-label="Plan" { (m.plan_text()) }
                         td data-label="Expires" { (expiry_cell(m)) }
                         td data-label="Status" { (chip(&m.status())) }
                         td data-label="Actions" {
                             div.actions {
-                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) data-confirm=(format!("Renew {} for another {} month{}?", m.name.replace('\'', ""), m.plan_months, if m.plan_months==1 {""} else {"s"})) data-ok="Renew" {
+                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) data-confirm=(format!("Renew {} for another {}?", m.name.replace('\'', ""), m.plan_text())) data-ok="Renew" {
                                     button { "Renew" }
                                 }
                                 a.btn.ghost href=(format!("/members/{}/edit", m.id)) { "Edit" }
@@ -309,22 +328,88 @@ pub fn search_bar(term: &str, status: &str) -> Markup {
     }
 }
 
-pub fn add_form(error: Option<&str>, today: &str) -> Markup {
+pub struct AddFormValues {
+    pub name: String,
+    pub phone: String,
+    pub facebook: String,
+    pub start_date: String,
+    pub plan: String,
+    pub plan_length: String,
+    pub plan_unit: String,
+}
+
+impl Default for AddFormValues {
+    fn default() -> Self {
+        Self { name: String::new(), phone: String::new(), facebook: String::new(), start_date: String::new(), plan: "3".to_string(), plan_length: String::new(), plan_unit: "months".to_string() }
+    }
+}
+
+pub fn add_form(error: Option<&str>, today: &str, v: &AddFormValues) -> Markup {
+    let start_date = if v.start_date.is_empty() { today } else { v.start_date.as_str() };
     html! {
         div.card {
             @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
             form method="post" action="/new" {
-                label for="name" { "Name" } input id="name" name="name" required maxlength="100" placeholder="Juan Dela Cruz";
-                label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" placeholder="0917 123 4567";
-                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="text" placeholder="facebook.com/yourpage";
-                label for="start_date" { "Start date" } input id="start_date" name="start_date" type="date" required value=(today);
+                label for="name" { "Name" } input id="name" name="name" required maxlength="100" placeholder="Juan Dela Cruz" value=(v.name.as_str());
+                label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" placeholder="0917 123 4567" value=(v.phone.as_str());
+                label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="text" placeholder="facebook.com/yourpage" value=(v.facebook.as_str());
+                label for="start_date" { "Start date" } input id="start_date" name="start_date" type="date" required value=(start_date);
                 label { "Plan length" }
                 div.plan-choices {
-                    @for (v, label, checked) in [(1u32, "1 month", false), (3, "3 months", true), (6, "6 months", false), (12, "12 months", false)] {
-                        label { input type="radio" name="plan_months" value=(v.to_string()) required checked[checked]; (label) }
+                    @for (val, label) in [(1u32, "1 month"), (3, "3 months"), (6, "6 months"), (12, "12 months")] {
+                        label { input type="radio" name="plan_months" value=(val.to_string()) required checked[v.plan == val.to_string()]; (label) }
+                    }
+                    label { input type="radio" name="plan_months" value="custom" required checked[v.plan == "custom"] id="plan-custom-radio"; "Custom" }
+                }
+                div.plan-custom id="plan-custom" hidden[v.plan != "custom"] {
+                    label for="plan_length" { "Custom length" }
+                    div.plan-custom-row {
+                        input id="plan_length" name="plan_length" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 45" value=(v.plan_length.as_str());
+                        select id="plan_unit" name="plan_unit" aria-label="Plan length unit" {
+                            option value="months" selected[v.plan_unit == "months"] { "Months" }
+                            option value="days" selected[v.plan_unit == "days"] { "Days" }
+                        }
                     }
                 }
                 p { button type="submit" { "Add Member" } }
+            }
+        }
+    }
+}
+
+pub fn pending_table(list: &[Member]) -> Markup {
+    if list.is_empty() {
+        return html! {};
+    }
+    html! {
+        section.pending {
+            h3 { "Pending approval (" (list.len()) ")" }
+            table {
+                thead { tr { th { "Name" } th { "Contact" } th { "Start" } th { "Plan" } th { "Submitted by" } th { "Actions" } } }
+                tbody {
+                    @for (i, m) in list.iter().enumerate() {
+                        tr style=(format!("--i:{}", i.min(11))) {
+                            td data-label="Name" { strong { (m.name) } }
+                            td data-label="Contact" {
+                                @if m.phone.trim().is_empty() { span.muted { "-" } }
+                                @else { a.link href=(format!("tel:{}", m.phone.trim())) { (m.phone) } }
+                            }
+                            td data-label="Start" { (m.start_date.format("%b %d, %Y")) }
+                            td data-label="Plan" { (m.plan_text()) }
+                            td data-label="Submitted by" { (m.requested_by) }
+                            td data-label="Actions" {
+                                div.actions {
+                                    form.inline method="post" action=(format!("/members/{}/approve", m.id)) {
+                                        button { "Approve" }
+                                    }
+                                    form.inline method="post" action=(format!("/members/{}/reject", m.id)) data-confirm=(format!("Reject {}'s membership request?", m.name.replace('\'', ""))) data-ok="Reject" {
+                                        button.ghost { "Reject" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -403,5 +488,28 @@ pub fn staff_page(users: &[(String, String)], error: Option<&str>) -> Markup {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_form_marks_only_chosen_plan() {
+        let preset = add_form(None, "2026-12-21", &AddFormValues::default()).into_string();
+        assert!(!preset.contains("\"false\""));
+        assert!(!preset.contains("checked=\"true\""));
+        assert!(preset.contains("id=\"plan-custom\" hidden"));
+        assert_eq!(preset.matches(" checked").count(), 1);
+        let custom = add_form(
+            Some("err"),
+            "2026-12-21",
+            &AddFormValues { name: "Bad".into(), plan: "custom".into(), plan_length: "400".into(), plan_unit: "days".into(), ..Default::default() },
+        ).into_string();
+        assert!(!custom.contains("id=\"plan-custom\" hidden"));
+        assert!(custom.contains("value=\"400\""));
+        assert_eq!(custom.matches(" selected").count(), 1);
+        assert!(custom.contains("value=\"days\" selected"));
     }
 }
