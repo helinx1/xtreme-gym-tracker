@@ -289,9 +289,7 @@ pub fn member_table(list: &[Member], empty_msg: &str) -> Markup {
                         td data-label="Status" { (chip(&m.status())) }
                         td data-label="Actions" {
                             div.actions {
-                                form.inline method="post" action=(format!("/members/{}/renew", m.id)) data-confirm=(format!("Renew {} for another {}?", m.name.replace('\'', ""), m.plan_text())) data-ok="Renew" {
-                                    button { "Renew" }
-                                }
+                                a.btn href=(format!("/members/{}/renew", m.id)) { "Renew" }
                                 a.btn.ghost href=(format!("/members/{}/edit", m.id)) { "Edit" }
                                 form.inline method="post" action=(format!("/members/{}/delete", m.id)) data-confirm=(format!("Delete {}? This can't be undone.", m.name.replace('\'', ""))) data-ok="Delete" {
                                     button.ghost { "Delete" }
@@ -354,24 +352,53 @@ pub fn add_form(error: Option<&str>, today: &str, v: &AddFormValues) -> Markup {
                 label for="phone" { "Contact number" } input id="phone" name="phone" maxlength="30" placeholder="0917 123 4567" value=(v.phone.as_str());
                 label for="facebook" { "Facebook link" } input id="facebook" name="facebook" type="text" placeholder="facebook.com/yourpage" value=(v.facebook.as_str());
                 label for="start_date" { "Start date" } input id="start_date" name="start_date" type="date" required value=(start_date);
-                label { "Plan length" }
-                div.plan-choices {
-                    @for (val, label) in [(1u32, "1 month"), (3, "3 months"), (6, "6 months"), (12, "12 months")] {
-                        label { input type="radio" name="plan_months" value=(val.to_string()) required checked[v.plan == val.to_string()]; (label) }
-                    }
-                    label { input type="radio" name="plan_months" value="custom" required checked[v.plan == "custom"] id="plan-custom-radio"; "Custom" }
-                }
-                div.plan-custom id="plan-custom" hidden[v.plan != "custom"] {
-                    label for="plan_length" { "Custom length" }
-                    div.plan-custom-row {
-                        input id="plan_length" name="plan_length" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 45" value=(v.plan_length.as_str());
-                        select id="plan_unit" name="plan_unit" aria-label="Plan length unit" {
-                            option value="months" selected[v.plan_unit == "months"] { "Months" }
-                            option value="days" selected[v.plan_unit == "days"] { "Days" }
-                        }
-                    }
-                }
+                (plan_picker(&v.plan, &v.plan_length, &v.plan_unit))
                 p { button type="submit" { "Add Member" } }
+            }
+        }
+    }
+}
+
+fn plan_picker(plan: &str, length: &str, unit: &str) -> Markup {
+    html! {
+        label { "Plan length" }
+        div.plan-choices {
+            @for (val, label) in [(1u32, "1 month"), (3, "3 months"), (6, "6 months"), (12, "12 months")] {
+                label { input type="radio" name="plan_months" value=(val.to_string()) required checked[plan == val.to_string()]; (label) }
+            }
+            label { input type="radio" name="plan_months" value="custom" required checked[plan == "custom"] id="plan-custom-radio"; "Custom" }
+        }
+        div.plan-custom id="plan-custom" hidden[plan != "custom"] {
+            label for="plan_length" { "Custom length" }
+            div.plan-custom-row {
+                input id="plan_length" name="plan_length" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 45" value=(length);
+                select id="plan_unit" name="plan_unit" aria-label="Plan length unit" {
+                    option value="months" selected[unit == "months"] { "Months" }
+                    option value="days" selected[unit == "days"] { "Days" }
+                }
+            }
+        }
+    }
+}
+
+pub fn default_plan_selection(m: &Member) -> (String, String, String) {
+    use crate::models::PlanUnit;
+    if m.plan_unit == PlanUnit::Months && matches!(m.plan_length, 1 | 3 | 6 | 12) {
+        (m.plan_length.to_string(), String::new(), "months".to_string())
+    } else {
+        ("custom".to_string(), m.plan_length.to_string(), m.plan_unit.as_str().to_string())
+    }
+}
+
+pub fn renew_form(error: Option<&str>, m: &Member, plan: &str, length: &str, unit: &str) -> Markup {
+    html! {
+        div.card {
+            @if let Some(e) = error { p style="color:#fca5a5;margin-top:0" role="alert" { (e) } }
+            p.muted.small { strong { (m.name) } " — currently " (m.plan_text()) ", expires " (m.expiry_date.format("%b %d, %Y")) }
+            form method="post" action=(format!("/members/{}/renew", m.id)) {
+                (plan_picker(plan, length, unit))
+                p.muted.small { "New expiry is calculated from the current expiry date." }
+                p { button type="submit" { "Renew membership" } " " a.btn.ghost href="/" { "Cancel" } }
             }
         }
     }
@@ -511,5 +538,36 @@ mod tests {
         assert!(custom.contains("value=\"400\""));
         assert_eq!(custom.matches(" selected").count(), 1);
         assert!(custom.contains("value=\"days\" selected"));
+    }
+
+    #[test]
+    fn renew_form_defaults_and_marks_choice() {
+        use crate::models::PlanUnit;
+        let m = Member {
+            id: 7, name: "Live Sample".into(), phone: String::new(), facebook: String::new(),
+            start_date: chrono::NaiveDate::from_ymd_opt(2026, 12, 21).unwrap(),
+            plan_length: 3, plan_unit: PlanUnit::Months,
+            expiry_date: chrono::NaiveDate::from_ymd_opt(2027, 3, 21).unwrap(),
+            pending: false, requested_by: String::new(),
+        };
+        let (plan, len, unit) = default_plan_selection(&m);
+        assert_eq!((plan.as_str(), len.as_str(), unit.as_str()), ("3", "", "months"));
+        let html = renew_form(None, &m, &plan, &len, &unit).into_string();
+        assert!(html.contains("Live Sample"));
+        assert!(html.contains("3 months"));
+        assert!(html.contains("Mar 21, 2027"));
+        assert!(html.contains("action=\"/members/7/renew\""));
+        assert!(html.contains("id=\"plan-custom\" hidden"));
+        assert_eq!(html.matches(" checked").count(), 1);
+        assert!(!html.contains("\"false\"") && !html.contains("checked=\"true\""));
+        let day = Member { plan_length: 45, plan_unit: PlanUnit::Days, ..m.clone() };
+        let (p, l, u) = default_plan_selection(&day);
+        assert_eq!((p.as_str(), l.as_str(), u.as_str()), ("custom", "45", "days"));
+        let err = renew_form(Some("1 to 365 days."), &day, "custom", "400", "days").into_string();
+        assert!(err.contains("1 to 365 days."));
+        assert!(err.contains("value=\"400\""));
+        assert!(!err.contains("id=\"plan-custom\" hidden"));
+        assert!(err.contains("value=\"days\" selected"));
+        assert!(!err.contains("value=\"months\" selected"));
     }
 }

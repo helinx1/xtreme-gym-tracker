@@ -213,9 +213,12 @@ pub async fn update_contact(conn: &Conn, id: i64, name: &str, phone: &str, faceb
     conn.execute("UPDATE members SET name = ?1, phone = ?2, facebook = ?3 WHERE id = ?4 AND pending = 0", libsql::params![name, phone, facebook, id]).await?;
     Ok(())
 }
-pub async fn renew(conn: &Conn, id: i64) -> Result<(), DbError> {
-    conn.execute("UPDATE members SET expiry_date = date(expiry_date, '+' || plan_months || CASE WHEN plan_unit = 'days' THEN ' days' ELSE ' months' END) WHERE id = ?1 AND pending = 0", libsql::params![id]).await?;
-    Ok(())
+pub async fn renew(conn: &Conn, id: i64, length: u32, unit: PlanUnit) -> Result<bool, DbError> {
+    let n = conn.execute(
+        "UPDATE members SET expiry_date = date(expiry_date, '+' || ?2 || CASE WHEN ?3 = 'days' THEN ' days' ELSE ' months' END), plan_months = ?2, plan_unit = ?3 WHERE id = ?1 AND pending = 0",
+        libsql::params![id, length as i64, unit.as_str()],
+    ).await?;
+    Ok(n > 0)
 }
 pub async fn delete(conn: &Conn, id: i64) -> Result<(), DbError> {
     conn.execute("DELETE FROM members WHERE id = ?1 AND pending = 0", libsql::params![id]).await?;
@@ -249,9 +252,32 @@ mod tests {
         let conn = open(":memory:", None).await.unwrap();
         let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         let id = add(&conn, "Ana", "", "", start, 1, PlanUnit::Months, false, "").await.unwrap();
-        renew(&conn, id).await.unwrap();
+        assert!(renew(&conn, id, 1, PlanUnit::Months).await.unwrap());
         let m = list(&conn).await.unwrap().remove(0);
         assert_eq!(m.expiry_date, NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+    }
+    #[tokio::test]
+    async fn renew_changes_plan() {
+        let conn = open(":memory:", None).await.unwrap();
+        let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let id = add(&conn, "Eli", "", "", start, 3, PlanUnit::Months, false, "").await.unwrap();
+        assert!(renew(&conn, id, 45, PlanUnit::Days).await.unwrap());
+        let m = list(&conn).await.unwrap().remove(0);
+        assert_eq!(m.expiry_date, NaiveDate::from_ymd_opt(2026, 5, 16).unwrap());
+        assert_eq!(m.plan_text(), "45 days");
+        assert_eq!(m.plan_unit, PlanUnit::Days);
+        assert_eq!(m.plan_length, 45);
+    }
+    #[tokio::test]
+    async fn renew_false_for_pending_and_missing() {
+        let conn = open(":memory:", None).await.unwrap();
+        let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let id = add(&conn, "Pax", "", "", start, 1, PlanUnit::Months, true, "s").await.unwrap();
+        assert!(!renew(&conn, id, 12, PlanUnit::Months).await.unwrap());
+        let p = list_pending(&conn).await.unwrap();
+        assert_eq!(p[0].expiry_date, NaiveDate::from_ymd_opt(2026, 2, 1).unwrap());
+        assert_eq!(p[0].plan_text(), "1 month");
+        assert!(!renew(&conn, 99999, 1, PlanUnit::Months).await.unwrap());
     }
     #[tokio::test]
     async fn pending_hidden_until_approved() {
@@ -290,7 +316,7 @@ mod tests {
         let m = list(&conn).await.unwrap().remove(0);
         assert_eq!(m.expiry_date, NaiveDate::from_ymd_opt(2026, 2, 15).unwrap());
         assert_eq!(m.plan_text(), "45 days");
-        renew(&conn, id).await.unwrap();
+        renew(&conn, id, 45, PlanUnit::Days).await.unwrap();
         assert_eq!(list(&conn).await.unwrap().remove(0).expiry_date, NaiveDate::from_ymd_opt(2026, 4, 1).unwrap());
     }
     #[tokio::test]
@@ -299,7 +325,7 @@ mod tests {
         let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         let id = add(&conn, "Pen", "", "", start, 1, PlanUnit::Months, true, "s").await.unwrap();
         update_contact(&conn, id, "Hacked", "", "").await.unwrap();
-        renew(&conn, id).await.unwrap();
+        assert!(!renew(&conn, id, 1, PlanUnit::Months).await.unwrap());
         delete(&conn, id).await.unwrap();
         let p = list_pending(&conn).await.unwrap();
         assert_eq!(p.len(), 1);

@@ -34,18 +34,24 @@ struct NewMember {
     #[serde(default)] plan_unit: String,
 }
 
-fn parse_plan(form: &NewMember) -> Result<(u32, models::PlanUnit), &'static str> {
+fn parse_plan(plan_months: &str, plan_length: &str, plan_unit: &str) -> Result<(u32, models::PlanUnit), &'static str> {
     use models::{validate_plan, PlanUnit};
-    if form.plan_months == "custom" {
-        let unit = PlanUnit::parse(form.plan_unit.trim()).ok_or("Choose months or days for the custom plan.")?;
-        let len: u32 = form.plan_length.trim().parse().map_err(|_| "Enter a whole number for the custom plan length.")?;
+    if plan_months == "custom" {
+        let unit = PlanUnit::parse(plan_unit.trim()).ok_or("Choose months or days for the custom plan.")?;
+        let len: u32 = plan_length.trim().parse().map_err(|_| "Enter a whole number for the custom plan length.")?;
         validate_plan(unit, len)?;
         Ok((len, unit))
     } else {
-        let len: u32 = form.plan_months.trim().parse().map_err(|_| "Choose a plan length.")?;
+        let len: u32 = plan_months.trim().parse().map_err(|_| "Choose a plan length.")?;
         validate_plan(PlanUnit::Months, len)?;
         Ok((len, PlanUnit::Months))
     }
+}
+#[derive(Deserialize)]
+struct RenewMember {
+    #[serde(default)] plan_months: String,
+    #[serde(default)] plan_length: String,
+    #[serde(default)] plan_unit: String,
 }
 #[derive(Deserialize)]
 struct EditMember { name: String, #[serde(default)] phone: String, #[serde(default)] facebook: String }
@@ -204,7 +210,7 @@ async fn create(State(st): State<Db>, headers: HeaderMap, Form(form): Form<NewMe
     let is_admin = is_admin_role(&st, &user).await;
     let soon = expiring_soon(&st).await;
     let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
-    let plan = parse_plan(&form);
+    let plan = parse_plan(&form.plan_months, &form.plan_length, &form.plan_unit);
     let err = models::validate_member(&form.name, &form.phone).err().or_else(|| plan.as_ref().err().copied());
     if let Some(msg) = err {
         let values = views::AddFormValues {
@@ -255,11 +261,37 @@ async fn edit_post(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>
     Redirect::to("/?msg=Member+updated").into_response()
 }
 
-async fn renew(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
-    if current_user(&st, &headers).await.is_none() { return redirect_login(); }
-    if db::get(&st.conn, id).await.unwrap_or(None).is_some_and(|m| m.pending) { return Redirect::to("/").into_response(); }
-    let _ = db::renew(&st.conn, id).await;
-    Redirect::to("/?msg=Member+renewed").into_response()
+async fn renew_form(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let Some(user) = current_user(&st, &headers).await else { return redirect_login(); };
+    let is_admin = is_admin_role(&st, &user).await;
+    let soon = expiring_soon(&st).await;
+    let m = match db::get(&st.conn, id).await.unwrap_or(None) {
+        Some(m) if !m.pending => m,
+        _ => return Redirect::to("/").into_response(),
+    };
+    let (plan, len, unit) = views::default_plan_selection(&m);
+    let body = maud::html! { h2 { "Renew Member" } (views::renew_form(None, &m, &plan, &len, &unit)) };
+    Html(views::page("Renew Member", body, soon, "members", Some(&user), is_admin).into_string()).into_response()
+}
+
+async fn renew(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>, Form(form): Form<RenewMember>) -> Response {
+    let Some(user) = current_user(&st, &headers).await else { return redirect_login(); };
+    let is_admin = is_admin_role(&st, &user).await;
+    let soon = expiring_soon(&st).await;
+    let m = match db::get(&st.conn, id).await.unwrap_or(None) {
+        Some(m) if !m.pending => m,
+        _ => return Redirect::to("/").into_response(),
+    };
+    match parse_plan(&form.plan_months, &form.plan_length, &form.plan_unit) {
+        Ok((len, unit)) => {
+            let _ = db::renew(&st.conn, id, len, unit).await;
+            Redirect::to("/?msg=Member+renewed").into_response()
+        }
+        Err(msg) => {
+            let body = maud::html! { h2 { "Renew Member" } (views::renew_form(Some(msg), &m, &form.plan_months, &form.plan_length, &form.plan_unit)) };
+            Html(views::page("Renew Member", body, soon, "members", Some(&user), is_admin).into_string()).into_response()
+        }
+    }
 }
 async fn delete(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
     if current_user(&st, &headers).await.is_none() { return redirect_login(); }
@@ -382,7 +414,7 @@ pub fn router(st: Db) -> Router {
         .route("/expiring", get(expiring))
         .route("/new", get(new_form).post(create))
         .route("/members/{id}/edit", get(edit_form).post(edit_post))
-        .route("/members/{id}/renew", post(renew))
+        .route("/members/{id}/renew", get(renew_form).post(renew))
         .route("/members/{id}/delete", post(delete))
         .route("/members/{id}/approve", post(approve))
         .route("/members/{id}/reject", post(reject))
@@ -414,27 +446,24 @@ async fn main() {
 mod tests {
     use super::*;
 
-    fn form(plan_months: &str, plan_length: &str, plan_unit: &str) -> NewMember {
-        NewMember { name: "X".into(), phone: String::new(), facebook: String::new(), start_date: String::new(), plan_months: plan_months.into(), plan_length: plan_length.into(), plan_unit: plan_unit.into() }
-    }
-
     #[test]
     fn preset_plan_parses() {
-        assert_eq!(parse_plan(&form("6", "", "")), Ok((6, models::PlanUnit::Months)));
+        assert_eq!(parse_plan("6", "", ""), Ok((6, models::PlanUnit::Months)));
+        assert_eq!(parse_plan("1", "", ""), Ok((1, models::PlanUnit::Months)));
     }
 
     #[test]
     fn custom_plan_parses() {
-        assert_eq!(parse_plan(&form("custom", "45", "days")), Ok((45, models::PlanUnit::Days)));
-        assert_eq!(parse_plan(&form("custom", "18", "months")), Ok((18, models::PlanUnit::Months)));
+        assert_eq!(parse_plan("custom", "45", "days"), Ok((45, models::PlanUnit::Days)));
+        assert_eq!(parse_plan("custom", "18", "months"), Ok((18, models::PlanUnit::Months)));
     }
 
     #[test]
     fn custom_plan_rejects_bad_input() {
         for (l, u) in [("0", "days"), ("400", "days"), ("abc", "months"), ("5", "weeks"), ("5", "")] {
-            assert!(parse_plan(&form("custom", l, u)).is_err(), "{l} {u}");
+            assert!(parse_plan("custom", l, u).is_err(), "{l} {u}");
         }
-        assert!(parse_plan(&form("", "", "")).is_err());
-        assert!(parse_plan(&form("custom", "61", "months")).is_err());
+        assert!(parse_plan("", "", "").is_err());
+        assert!(parse_plan("custom", "61", "months").is_err());
     }
 }
