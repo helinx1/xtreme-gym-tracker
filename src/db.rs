@@ -214,9 +214,12 @@ pub async fn update_contact(conn: &Conn, id: i64, name: &str, phone: &str, faceb
     Ok(())
 }
 pub async fn renew(conn: &Conn, id: i64, length: u32, unit: PlanUnit) -> Result<bool, DbError> {
+    let Some(m) = get(conn, id).await? else { return Ok(false); };
+    if m.pending { return Ok(false); }
+    let new_exp = expiry(m.expiry_date, length, unit);
     let n = conn.execute(
-        "UPDATE members SET expiry_date = date(expiry_date, '+' || ?2 || CASE WHEN ?3 = 'days' THEN ' days' ELSE ' months' END), plan_months = ?2, plan_unit = ?3 WHERE id = ?1 AND pending = 0",
-        libsql::params![id, length as i64, unit.as_str()],
+        "UPDATE members SET expiry_date = ?1, plan_months = ?2, plan_unit = ?3 WHERE id = ?4 AND pending = 0",
+        libsql::params![new_exp.format("%Y-%m-%d").to_string(), length as i64, unit.as_str(), id],
     ).await?;
     Ok(n > 0)
 }
@@ -267,6 +270,15 @@ mod tests {
         assert_eq!(m.plan_text(), "45 days");
         assert_eq!(m.plan_unit, PlanUnit::Days);
         assert_eq!(m.plan_length, 45);
+    }
+    #[tokio::test]
+    async fn renew_clamps_month_end_like_expiry() {
+        let conn = open(":memory:", None).await.unwrap();
+        let start = NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
+        let id = add(&conn, "Cal", "", "", start, 1, PlanUnit::Months, false, "").await.unwrap();
+        assert_eq!(list(&conn).await.unwrap()[0].expiry_date, NaiveDate::from_ymd_opt(2026, 1, 31).unwrap());
+        assert!(renew(&conn, id, 1, PlanUnit::Months).await.unwrap());
+        assert_eq!(list(&conn).await.unwrap()[0].expiry_date, NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
     }
     #[tokio::test]
     async fn renew_false_for_pending_and_missing() {

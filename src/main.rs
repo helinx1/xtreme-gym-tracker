@@ -47,6 +47,18 @@ fn parse_plan(plan_months: &str, plan_length: &str, plan_unit: &str) -> Result<(
         Ok((len, PlanUnit::Months))
     }
 }
+/// Percent-encode a message for the Location query so any UTF-8 name is header-safe.
+fn q_msg(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b' ' => out.push('+'),
+            b => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
 #[derive(Deserialize)]
 struct RenewMember {
     #[serde(default)] plan_months: String,
@@ -226,8 +238,8 @@ async fn create(State(st): State<Db>, headers: HeaderMap, Form(form): Form<NewMe
     let name = form.name.trim().to_string();
     let pending = !is_admin;
     let _ = db::add(&st.conn, &name, form.phone.trim(), &models::normalize_url(&form.facebook), start, plan_length, plan_unit, pending, &user).await;
-    let msg = if pending { format!("{}+submitted+for+admin+approval", name.replace(' ', "+")) } else { format!("{}+added", name.replace(' ', "+")) };
-    Redirect::to(&format!("/?msg={msg}")).into_response()
+    let text = if pending { format!("{name} submitted for admin approval") } else { format!("{name} added") };
+    Redirect::to(&format!("/?msg={}", q_msg(&text))).into_response()
 }
 
 async fn edit_form(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
@@ -284,8 +296,11 @@ async fn renew(State(st): State<Db>, headers: HeaderMap, Path(id): Path<i64>, Fo
     };
     match parse_plan(&form.plan_months, &form.plan_length, &form.plan_unit) {
         Ok((len, unit)) => {
-            let _ = db::renew(&st.conn, id, len, unit).await;
-            Redirect::to("/?msg=Member+renewed").into_response()
+            if db::renew(&st.conn, id, len, unit).await.unwrap_or(false) {
+                Redirect::to("/?msg=Member+renewed").into_response()
+            } else {
+                Redirect::to("/").into_response()
+            }
         }
         Err(msg) => {
             let body = maud::html! { h2 { "Renew Member" } (views::renew_form(Some(msg), &m, &form.plan_months, &form.plan_length, &form.plan_unit)) };
@@ -445,6 +460,13 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn msg_encoding_is_url_safe() {
+        assert_eq!(q_msg("Juan Dela Cruz added"), "Juan+Dela+Cruz+added");
+        assert_eq!(q_msg("José & Co"), "Jos%C3%A9+%26+Co");
+        assert_eq!(q_msg("a/b?c#d"), "a%2Fb%3Fc%23d");
+    }
 
     #[test]
     fn preset_plan_parses() {
