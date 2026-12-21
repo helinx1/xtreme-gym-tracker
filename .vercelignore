@@ -1,0 +1,9 @@
+target
+.worktrees
+.git
+.vercel
+members.db
+*.log
+shots
+.taste-skill
+graphify-out
